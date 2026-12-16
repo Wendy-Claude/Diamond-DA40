@@ -356,22 +356,31 @@ function save(){ try{ const o={}; FIELDS().forEach(e=>o[e.id]=e.type==="checkbox
 function load(){ try{ const o=JSON.parse(localStorage.getItem("d40fpp")||"null"); if(!o) return false; FIELDS().forEach(e=>{ if(e.id in o){ if(e.type==="checkbox") e.checked=o[e.id]; else e.value=o[e.id]; } }); return true; }catch(e){ return false; } }
 
 /* ---------- Wetter laden ---------- */
+/** METAR/TAF holen: 1. aviationweather.gov (in der APK immer, im Browser durch CORS gesperrt),
+    2. Ersatz im Browser: api.met.no (MET Norway, erlaubt CORS, gleiche Meldungen), 3. sonst Einfuegen-Fenster. */
+async function getText(url){ const x=await fetch(url,{cache:"no-store"}); if(!x.ok) throw new Error("HTTP "+x.status); return x.text(); }
+async function wxFromAwc(icao){
+  const base="https://aviationweather.gov/api/data/";
+  const [m,t]=await Promise.all([getText(base+"metar?ids="+icao+"&format=raw&hours=2"),getText(base+"taf?ids="+icao+"&format=raw")]);
+  return {metar:((m||"").trim().split("\n")[0]||"").replace(/^(METAR|SPECI)\s+/,""),taf:(t||"").trim().replace(/\s+/g," "),src:"aviationweather.gov"};
+}
+async function wxFromMetNo(icao){
+  const base="https://api.met.no/weatherapi/tafmetar/1.0/";
+  const last=s=>{ const l=String(s||"").split("\n").map(x=>x.trim()).filter(Boolean); return (l[l.length-1]||"").replace(/=$/,""); };
+  const [m,t]=await Promise.all([getText(base+"metar.txt?icao="+icao),getText(base+"taf.txt?icao="+icao)]);
+  const taf=last(t); return {metar:last(m),taf:taf?"TAF "+taf:"",src:"MET Norway (api.met.no)"};
+}
 async function fetchWx(a,quiet){
   const icao=(val(a)||"").toUpperCase().trim(); const st=$(a+"Wx");
   if(!/^[A-Z]{4}$/.test(icao)){ if(!quiet) st.textContent="ICAO-Code eingeben."; return false; }
   st.textContent="lade …";
-  try{
-    const base="https://aviationweather.gov/api/data/";
-    const [m,t]=await Promise.all([fetch(base+"metar?ids="+icao+"&format=raw&hours=2").then(x=>{ if(!x.ok) throw new Error(x.status); return x.text(); }),fetch(base+"taf?ids="+icao+"&format=raw").then(x=>{ if(!x.ok) throw new Error(x.status); return x.text(); })]);
-    const mLine=(m||"").trim().split("\n")[0]||"";
-    if(mLine) $(a+"Metar").value=mLine;
-    if((t||"").trim()) $(a+"Taf").value=t.trim().replace(/\s+/g," ");
-    st.textContent=mLine||t?"geladen "+new Date().toISOString().slice(11,16)+"Z":"keine Daten für "+icao;
-    render(); return true;
-  }catch(e){
-    st.innerHTML='Direkter Abruf gesperrt (Browser). Über „Wetter einfügen“ übernehmen.';
-    return false;
-  }
+  let w=null;
+  try{ w=await wxFromAwc(icao); }catch(e){ try{ w=await wxFromMetNo(icao); }catch(e2){ w=null; } }
+  if(!w||(!w.metar&&!w.taf)){ st.innerHTML=w?"Keine aktuellen Meldungen für "+esc(icao)+" gefunden – über „Wetter einfügen“ übernehmen.":"Abruf nicht möglich (keine Verbindung oder gesperrt) – über „Wetter einfügen“ übernehmen."; return false; }
+  if(w.metar) $(a+"Metar").value=w.metar;
+  if(w.taf) $(a+"Taf").value=w.taf;
+  st.textContent="geladen "+new Date().toISOString().slice(11,16)+"Z · Quelle: "+w.src+(w.metar?"":" · kein METAR")+(w.taf?"":" · kein TAF");
+  render(); return true;
 }
 /** Text von aviationweather.gov (METAR + TAF, mehrere Plaetze) den Plaetzen zuordnen */
 function importWx(txt){
