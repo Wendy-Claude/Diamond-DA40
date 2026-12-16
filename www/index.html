@@ -26,6 +26,8 @@
     <label>Gespeicherte Flüge<select id="flList"></select></label>
   </div>
   <div class="row" style="margin-top:8px"><button type="button" class="btn s" id="flSave">Aktuellen Flug speichern</button><button type="button" class="btn s o" id="flLoad">Laden</button><button type="button" class="btn s o" id="flDel">Löschen</button></div>
+  <div class="row" style="margin-top:6px"><button type="button" class="btn s o" id="flFileSave">Flug als Datei speichern</button><label class="btn s o" style="flex-direction:row;cursor:pointer">Flug aus Datei laden<input type="file" id="flFileLoad" accept=".json,application/json" hidden></label><button type="button" class="btn s o" id="flBackup">Alle Flüge sichern</button></div>
+  <div class="note">Die Liste oben liegt im Speicher dieses Browsers bzw. dieser App. Mit „als Datei speichern“ ist ein Flug unabhängig davon gesichert und lässt sich auf jedem Gerät wieder laden.</div>
   <div class="note" id="flMsg"></div>
 </section>
 

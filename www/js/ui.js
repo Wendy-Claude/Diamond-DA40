@@ -477,6 +477,20 @@ function initFlights(){
     FIELDS().forEach(e=>{ if(e.id in x.fields){ if(e.type==="checkbox") e.checked=x.fields[e.id]; else e.value=x.fields[e.id]; } });
     setEmpty(); ["dep","dest","altn"].forEach(wxLink); render(); $("flMsg").textContent="Geladen: "+x.name; window.scrollTo(0,0); };
   $("flDel").onclick=()=>{ const id=$("flList").value; if(!id||!confirm("Diesen gespeicherten Flug löschen?")) return; try{ localStorage.setItem(FL_KEY,JSON.stringify(flRead().filter(f=>f.id!==id))); }catch(e){} flDraw(); $("flMsg").textContent="Gelöscht."; };
+  const snapshot=()=>{ const o={}; FIELDS().forEach(e=>o[e.id]=e.type==="checkbox"?e.checked:e.value); return o; };
+  const fileName=n=>"D40_Flug_"+(n||"Flug").replace(/[^A-Za-z0-9ÄÖÜäöüß_-]+/g,"_").replace(/^_+|_+$/g,"")+".json";
+  const applyFields=f=>{ FIELDS().forEach(e=>{ if(e.id in f){ if(e.type==="checkbox") e.checked=!!f[e.id]; else e.value=f[e.id]; } }); setEmpty(); ["dep","dest","altn"].forEach(a=>{ $(a).dispatchEvent(new Event("input")); }); render(); };
+  $("flFileSave").onclick=async()=>{ const name=($("flName").value||[val("cs"),val("dep")&&val("dest")?val("dep").toUpperCase()+"-"+val("dest").toUpperCase():"",val("dof")].filter(Boolean).join(" ")||"Flug").trim();
+    const data={type:"d40-flight",version:1,name,saved:new Date().toISOString(),fields:snapshot()};
+    const ok=await saveFile(fileName(name),JSON.stringify(data,null,1),"application/json"); $("flMsg").textContent=ok?"Als Datei gespeichert: "+fileName(name):"Speichern nicht möglich."; };
+  $("flBackup").onclick=async()=>{ const l=flRead(); if(!l.length){ $("flMsg").textContent="Keine gespeicherten Flüge vorhanden."; return; }
+    const ok=await saveFile("D40_Fluege_Sicherung_"+new Date().toISOString().slice(0,10)+".json",JSON.stringify({type:"d40-flights",version:1,flights:l},null,1),"application/json"); $("flMsg").textContent=ok?l.length+" Flüge gesichert.":"Speichern nicht möglich."; };
+  $("flFileLoad").onchange=async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return;
+    try{ const j=JSON.parse(await f.text());
+      if(j.type==="d40-flight"&&j.fields){ applyFields(j.fields); $("flName").value=j.name||""; const l=flRead(); const id=String(Date.now()); l.unshift({id,name:j.name||"Flug",saved:j.saved||new Date().toISOString(),fields:j.fields}); try{ localStorage.setItem(FL_KEY,JSON.stringify(l.slice(0,50))); }catch(err){} flDraw(id); $("flMsg").textContent="Geladen aus Datei: "+(j.name||f.name); window.scrollTo(0,0); }
+      else if(j.type==="d40-flights"&&Array.isArray(j.flights)){ const have=new Set(flRead().map(x=>x.id)); const l=flRead().concat(j.flights.filter(x=>x&&x.fields&&!have.has(x.id))); try{ localStorage.setItem(FL_KEY,JSON.stringify(l.slice(0,100))); }catch(err){} flDraw(); $("flMsg").textContent=j.flights.length+" Flüge aus Sicherung übernommen – in der Liste auswählen und „Laden“."; }
+      else $("flMsg").textContent="Datei ist kein D40-Flug.";
+    }catch(err){ $("flMsg").textContent="Datei ungültig."; } };
   $("btnNewTop").onclick=resetForm; $("btnNewBottom").onclick=resetForm;
 }
 function initAirports(){
