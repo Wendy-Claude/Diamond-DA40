@@ -92,11 +92,7 @@ function pdfPages(r){
   pages.push(pg=>{
     pg.frame("FUEL & PERFORMANCE PLANNING");
     pg.table([30,44,26,40],[["Datum (DOF)",r.dofTxt,"Flugregeln",r.ifr?"IFR":"VFR"],["Rufzeichen",r.cs||"—","Registration",r.reg||"—"],["Planungsvariante",r.withAlt?"DESTINATION WITH ALTERNATE":"DESTINATION WITHOUT ALTERNATE"+(r.cls?" – Class "+r.cls:""),"Fuel on board",f1(F.fob)+" USG / "+kg(F.fob||0)+" kg"]],{sz:6.4});
-    const rows=[["","ICAO","Zeit UTC","Piste","Länge"]];
-    rows.push(["DEP",ap.dep.icao||"—","ETD "+hhmm(r.etd),rwy(ap.dep),ap.dep.len?"TORA "+f0(ap.dep.len)+" m":"—"]);
-    rows.push(["DEST",ap.dest.icao||"—","ETA "+hhmm(r.etaDest),rwy(ap.dest),ap.dest.len?"LDA "+f0(ap.dest.len)+" m":"—"]);
-    if(r.withAlt) rows.push(["ALTN",ap.altn.icao||"—","ETA "+hhmm(r.etaAltn),rwy(ap.altn),ap.altn.len?"LDA "+f0(ap.altn.len)+" m":"—"]);
-    pg.table([14,18,30,20,30],rows,{head:true,sz:6.4});
+
     pg.h(`Treibstoff (FBH-B 5.3 · AFM 5.3.10/5.3.11) · ${F.method==="rule"?"Faustformel 6,6 USG/h":r.cruisePwr+" % = "+f1(F.ffCruise)+" USG/h"}`);
     const T=[["Position","Grundlage","min","NM","USG","kg"]];
     const sub=(lab,g,min,nm,usg)=>T.push(["  "+lab,g,min==null?"":f0(min),nm==null?"":f0(nm),f1(usg),kg(usg)]);
@@ -119,11 +115,17 @@ function pdfPages(r){
     T.push(["Fuel on board","max. 39 USG","","",f1(F.fob),kg(F.fob||0)]);
     const ex=["Extra fuel","FOB – Minimum","","",f1(F.extra),kg(F.extra||0)]; ex._st={bold:true,color:F.extra<0?C.bad:C.good}; T.push(ex);
     pg.table([30,50,11,11,13,13],T,{head:true,align:["","","r","r","r","r"],sz:6.1});
-    if(pg.H-14-pg.y>34){ pg.h("Vertikalprofil (nicht maßstäblich)"); profilePdf(pg,r,Math.min(22,pg.H-14-pg.y-18)); r._profDone=true; }
+    pg.h("Vertikalprofil (nicht maßstäblich)"); profilePdf(pg,r,Math.max(14,Math.min(24,pg.H-14-pg.y-17))); r._profDone=true;
     pg.para(`Dichte ${f1(r.density,3)} kg/l (${f1(r.kgPerUsg,3)} kg/USG) bei OAT Start. Restmenge nach Landung DEST ${f1(F.afterLanding)} USG · Endurance (6,6 USG/h) ${F.endurance!=null?Math.floor(F.endurance/60)+":"+String(Math.round(F.endurance%60)).padStart(2,"0")+" h":"—"}.`,5.8);
   });
   // Seite 2: Wetter
   pages.push(pg=>{ pg.frame("METAR / TAF");
+    pg.h("Flugplätze und Zeiten (UTC)");
+    const rows=[["","ICAO","Zeit UTC","Piste","Länge"]];
+    rows.push(["DEP",ap.dep.icao||"—","ETD "+hhmm(r.etd),rwy(ap.dep),ap.dep.len?"TORA "+f0(ap.dep.len)+" m":"—"]);
+    rows.push(["DEST",ap.dest.icao||"—","ETA "+hhmm(r.etaDest),rwy(ap.dest),ap.dest.len?"LDA "+f0(ap.dest.len)+" m":"—"]);
+    if(r.withAlt) rows.push(["ALTN",ap.altn.icao||"—","ETA "+hhmm(r.etaAltn),rwy(ap.altn),ap.altn.len?"LDA "+f0(ap.altn.len)+" m":"—"]);
+    pg.table([14,18,30,20,30],rows,{head:true,sz:6.4});
     for(const a of ["dep","dest"].concat(r.withAlt?["altn"]:[])){ const o=ap[a]; if(!o) continue;
       pg.h(`${APNAME[a]} ${o.icao||""} · ${a==="dep"?"ETD":"ETA"} ${hhmm(o.t)}`);
       pg.mono("METAR "+(o.metar?o.metar.raw:"—"),5.6);
@@ -131,7 +133,6 @@ function pdfPages(r){
       if(o.rel&&o.rel.length) pg.mono("ETA ±1 h: "+o.rel.map(g=>g.type==="BASE"?"Basis "+g.text:g.text).join(" | "),5.6,true);
       pg.table([18,40,24,40],[["OAT",o.temp!=null?f1(o.temp)+" °C ("+(o.tsrc||"")+")":"—","QNH / PA",f0(o.qnh)+" hPa / "+(o.pa!=null?f0(o.pa)+" ft":"—")],["Wind",fmtWind(o.wind)+(o.wsrc?" ("+o.wsrc+")":""),rwy(o),o.comp?(o.comp.head>=0?"HW ":"TW ")+f0(Math.abs(o.comp.head))+" kt / XW "+f0(o.comp.cross)+" kt":"—"]],{sz:5.9});
     }
-    if(!r._profDone&&pg.H-14-pg.y>40){ pg.h("Vertikalprofil (nicht maßstäblich)"); profilePdf(pg,r,24); r._profDone=true; }
     pg.para("Temperatur: Maximum aus dem TAF (TX), sonst aktueller METAR-Wert. Wind und QNH aus dem METAR. Gelb: TAF-Gruppen im Zeitraum ETA ± 1 h (FBH-B 5.2.2 / 5.2.3.1).",5.7);
   });
   // Seite 3: Weight & Balance

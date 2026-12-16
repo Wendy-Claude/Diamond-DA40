@@ -26,6 +26,16 @@ function profileModel(r){
   const maxAlt=Math.max(...ph.map(p=>Math.max(p.a0,p.a1)));
   return {ph,marks,top:Math.max(4000,Math.ceil(maxAlt*1.2/1000)*1000)};
 }
+/** Platzhalter, solange der Trip nicht berechnet ist: schematisches Profil ohne Werte */
+function profileGhost(r){
+  const ap=r.ap||{}, F=r.fuel||{}, ph=[]; const e=o=>o&&o.elev!=null?o.elev:0; const c=7000;
+  ph.push({label:"Steigflug",a0:e(ap.dep),a1:c,min:10,leg:"TRIP"},{label:"Reiseflug",a0:c,a1:c,min:40,leg:"TRIP"},{label:"Anflug",a0:c,a1:e(ap.dest),min:20,leg:"TRIP"});
+  const marks=[{i:0,name:(ap.dep&&ap.dep.icao)||"DEP"},{i:3,name:(ap.dest&&ap.dest.icao)||"DEST"}];
+  if(r.withAlt){ ph.push({label:"Steigflug",a0:e(ap.dest),a1:5000,min:8,leg:"ALTN"},{label:"Reiseflug",a0:5000,a1:5000,min:25,leg:"ALTN"});
+    if(r.ifr) ph.push({label:"Holding",a0:5000,a1:5000,min:30,leg:"ALTN",hold:true}); ph.push({label:"Anflug",a0:5000,a1:e(ap.altn),min:20,leg:"ALTN"}); marks.push({i:ph.length,name:(ap.altn&&ap.altn.icao)||"ALTN"}); }
+  ph.forEach(p=>{ p.ghost=true; p.nm=null; p.usg=null; p.min=p.min; });
+  return {ph,marks,top:10000,ghost:true,why:(F.tripLeg&&F.tripLeg.note)||"Eingaben fehlen"};
+}
 /** x-Positionen: Mindestbreite je Phase + Rest proportional zur Zeit */
 function profileLayout(M,W,minW){
   const T=M.ph.reduce((s,p)=>s+p.min,0)||1, free=Math.max(0,W-minW*M.ph.length);
@@ -34,7 +44,7 @@ function profileLayout(M,W,minW){
 const fmtAlt=a=>a>=3000&&a%100===0&&a>=5000?"FL"+String(Math.round(a/100)).padStart(3,"0"):Math.round(a)+" ft";
 
 function profileSvg(r){
-  const M=profileModel(r); if(!M) return '<div class="note">Vertikalprofil erscheint, sobald der Trip berechnet ist – '+esc((r.fuel&&r.fuel.tripLeg&&r.fuel.tripLeg.note)||"Eingaben fehlen")+'.</div>';
+  const M=profileModel(r)||profileGhost(r);
   const W=720, L=46, PW=W-L-8, top=14, H=150, band=64, Ht=top+H+band+6;
   const X=profileLayout(M,PW,70).map(o=>({x0:L+o.x0,x1:L+o.x1}));
   const Y=a=>top+H-(a/M.top)*H;
@@ -45,7 +55,7 @@ function profileSvg(r){
   [["TRIP","#eef1e8"],["ALTN","#f7ece8"]].forEach(([t,c])=>{ const sp=legSpan(t); if(sp) s+=`<rect x="${sp[0]}" y="${top}" width="${sp[1]-sp[0]}" height="${H}" fill="${c}"/><text x="${sp[0]+4}" y="${top+11}" class="pl">${t==="TRIP"?"TRIP":"ALTERNATE"}</text>`; });
   // Linie
   let d=""; M.ph.forEach((p,i)=>{ d+=(i?"L":"M")+X[i].x0+","+Y(p.a0)+" L"+X[i].x1+","+Y(p.a1)+" "; });
-  s+=`<path d="${d}" class="pline"/>`;
+  s+=`<path d="${d}" class="pline${M.ghost?" ghost":""}"/>`;
   M.ph.forEach((p,i)=>{ if(p.hold){ const cx=(X[i].x0+X[i].x1)/2, cy=Y(p.a0); s+=`<ellipse cx="${cx}" cy="${cy-9}" rx="${Math.min(26,(X[i].x1-X[i].x0)/2-4)}" ry="7" class="phold"/>`; } });
   // Platzmarken
   M.marks.forEach(m=>{ const x=m.i<X.length?X[m.i].x0:X[X.length-1].x1; const a=m.i<M.ph.length?M.ph[m.i].a0:M.ph[M.ph.length-1].a1;
@@ -57,9 +67,9 @@ function profileSvg(r){
   // Werte-Band
   const by=top+H+20;
   M.ph.forEach((p,i)=>{ const cx=(X[i].x0+X[i].x1)/2; s+=`<line x1="${X[i].x0}" x2="${X[i].x0}" y1="${by-4}" y2="${by+band-12}" class="pm"/>`;
-    s+=`<text x="${cx}" y="${by+6}" text-anchor="middle" class="pbh">${p.label}</text><text x="${cx}" y="${by+18}" text-anchor="middle" class="pb">${p.nm!=null?f0(p.nm)+" NM":"–"}</text><text x="${cx}" y="${by+30}" text-anchor="middle" class="pb">${f0(p.min)} min</text><text x="${cx}" y="${by+42}" text-anchor="middle" class="pb">${f1(p.usg)} USG</text>`; });
+    s+=`<text x="${cx}" y="${by+6}" text-anchor="middle" class="pbh">${p.label}</text><text x="${cx}" y="${by+18}" text-anchor="middle" class="pb">${p.nm!=null?f0(p.nm)+" NM":"– NM"}</text><text x="${cx}" y="${by+30}" text-anchor="middle" class="pb">${p.ghost?"–":f0(p.min)} min</text><text x="${cx}" y="${by+42}" text-anchor="middle" class="pb">${p.ghost?"–":f1(p.usg)} USG</text>`; });
   s+=`<text x="${L}" y="${Ht-2}" class="pt">Höhe ft · Zeitachse nicht maßstäblich · ↕ ziehen = Reiseflughöhe, ✎ antippen = Strecke</text></svg>`;
-  return s;
+  return (M.ghost?`<div class="pwhyhtml">Profil noch nicht berechnet – ${esc(M.why)}.</div>`:"")+s;
 }
 /** Interaktion: Hoehe ziehen (500-ft-Schritte), Strecke antippen */
 function initProfileUi(){
@@ -78,19 +88,21 @@ function initProfileUi(){
 }
 /** PDF: Profil mit Werten (jsPDF) */
 function profilePdf(pg,r,h){
-  const M=profileModel(r); if(!M) return false; const d=pg.d;
+  const M=profileModel(r)||profileGhost(r); const d=pg.d;
   const L=pg.m+9, PW=pg.W-pg.m-L, top=pg.y+1, H=h, by=top+H+3;
   const X=profileLayout(M,PW,14).map(o=>({x0:L+o.x0,x1:L+o.x1})); const Y=a=>top+H-(a/M.top)*H;
   d.setLineWidth(0.1); pg.stroke([215,215,205]); pg.font(4.8); pg.color(C.grey);
   for(let a=0;a<=M.top;a+=M.top>10000?4000:2000){ d.line(pg.X(L),Y(a),pg.X(L+PW),Y(a)); d.text(String(a),pg.X(L-1),Y(a)+1,{align:"right"}); }
-  pg.stroke(C.red); d.setLineWidth(0.5);
+  pg.stroke(M.ghost?[170,170,160]:C.red); d.setLineWidth(0.5); if(M.ghost) d.setLineDashPattern([1.2,1],0);
   M.ph.forEach((p,i)=>{ d.line(pg.X(X[i].x0),Y(p.a0),pg.X(X[i].x1),Y(p.a1)); if(p.hold){ d.setLineWidth(0.25); d.ellipse(pg.X((X[i].x0+X[i].x1)/2),Y(p.a0)-2.2,Math.min(6,(X[i].x1-X[i].x0)/2-1),1.6); d.setLineWidth(0.5); } });
+  d.setLineDashPattern([],0);
+  if(M.ghost){ pg.color(C.bad); pg.font(5.5,"bold"); d.text(pdfTxt("Profil nicht berechnet – "+M.why),pg.X(L+PW/2),top+H/2,{align:"center"}); }
   M.marks.forEach(m=>{ const x=m.i<X.length?X[m.i].x0:X[X.length-1].x1; pg.stroke(C.dark); d.setLineWidth(0.15); d.line(pg.X(x),top,pg.X(x),top+H); pg.color(C.dark); pg.font(5.2,"bold"); d.text(pdfTxt(m.name),pg.X(x),top-0.6,{align:"center"});
     if(m.pull!=null){ pg.fill(C.mark); d.rect(pg.X(x-11),top+1.5,22,5.6,"F"); pg.color(C.dark); pg.font(4.6,"bold"); d.text("PULL UP FUEL",pg.X(x),top+3.6,{align:"center"}); d.text(f1(m.pull)+" USG",pg.X(x),top+6.2,{align:"center"}); } });
   M.ph.forEach((p,i)=>{ if(p.drag){ pg.color(C.red); pg.font(5,"bold"); d.text(fmtAlt(p.a0),pg.X((X[i].x0+X[i].x1)/2),Y(p.a0)-1.2,{align:"center"}); } });
   pg.color([30,30,30]);
   M.ph.forEach((p,i)=>{ const cx=pg.X((X[i].x0+X[i].x1)/2); pg.stroke([200,200,190]); d.setLineWidth(0.1); d.line(pg.X(X[i].x0),by-1,pg.X(X[i].x0),by+10);
     pg.font(4.9,"bold"); d.text(pdfTxt(p.label),cx,by+1.5,{align:"center"}); pg.font(4.7);
-    d.text(p.nm!=null?f0(p.nm)+" NM":"–",cx,by+4.2,{align:"center"}); d.text(f0(p.min)+" min",cx,by+6.8,{align:"center"}); d.text(f1(p.usg)+" USG",cx,by+9.4,{align:"center"}); });
+    d.text(p.nm!=null?f0(p.nm)+" NM":"– NM",cx,by+4.2,{align:"center"}); d.text((p.ghost?"–":f0(p.min))+" min",cx,by+6.8,{align:"center"}); d.text((p.ghost?"–":f1(p.usg))+" USG",cx,by+9.4,{align:"center"}); });
   pg.y=by+12; return true;
 }
