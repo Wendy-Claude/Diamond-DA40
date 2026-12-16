@@ -57,4 +57,9 @@ x=C.runwayDistances("to",1310,0,0,0,{grass:"g5"},0,false); near(x.roll,365*1.1,0
 // AIP AD 2.13 Declared distances
 assert.equal(AP.AIP_RWY.LOWG["16C"].int.length,4); assert.equal(AP.AIP_RWY.LOWG["16C"].int[0].from,"TWY C"); assert.equal(AP.AIP_RWY.LOWG["16C"].int[0].tora,2217);
 assert.equal(AP.AIP_RWY.LOWW["29"].int.length,5); assert.equal(AP.AIP_RWY.LOWL["26"].tora,3000);
+// Flugzeugdaten
+const ACm=require("../www/js/aircraft.js");
+assert.equal(ACm.AC_DEFAULTS["3H-DE"].mass,948.9); assert.equal(ACm.AC_DEFAULTS["3H-DE"].moment,2319.8);
+near(ACm.AC_DEFAULTS["3H-DE"].moment/ACm.AC_DEFAULTS["3H-DE"].mass,2.445,0.0005);
+assert.ok(ACm.acComplete(ACm.AC_DEFAULTS["3H-DE"]));
 console.log("core OK");
