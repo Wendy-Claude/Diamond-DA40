@@ -126,10 +126,12 @@ function compute(guess){
   const parseAlt=s=>{ s=String(s||"").trim().toUpperCase().replace(/\s+/g,""); if(!s) return null; let m=/^FL(\d{2,3})$/.exec(s); if(m) return +m[1]*100; m=/^(\d+)(FT)?$/.exec(s); if(!m) return null; const v=+m[1]; return v<400?v*100:v; };
   const leg=(prefix,ap,mass,tag)=>{
     const o={dist:num("dist"+prefix),alt:parseAlt(val("alt"+prefix)),tasIn:num("tas"+prefix),ok:false};
-    if(!o.dist||o.alt==null||!ap||ap.pa==null||ap.temp==null||!(mass>0)){ o.note="Strecke, Reiseflughöhe, Platzhöhe und Temperatur eingeben"; return o; }
-    const cl=climbToAlt(mass,ap.pa,ap.temp,o.alt); if(!cl.ok){ o.note=cl.note; return o; }
+    const miss=[!o.dist&&"Strecke",o.alt==null&&"Reiseflughöhe",(!ap||ap.pa==null)&&("Platzhöhe "+((ap&&ap.icao)||"")).trim(),!(mass>0)&&"Leermasse (Flugzeugdaten)"].filter(Boolean);
+    if(miss.length){ o.note=miss.join(", ")+" fehlt"; return o; }
+    let oat=ap.temp; if(oat==null){ oat=isaTemp(ap.pa); o.isa=true; r.warn.push(`${tag}: keine Temperatur für ${ap.icao||"den Platz"} (Wetter laden) – vorläufig ISA ${f0(oat)} °C gerechnet.`); }
+    const cl=climbToAlt(mass,ap.pa,oat,o.alt); if(!cl.ok){ o.note=cl.note; return o; }
     o.cl=cl; o.dev=cl.dev;
-    const cruiseOat=isaTemp(o.alt)+(ap.temp-isaTemp(ap.pa));
+    const cruiseOat=isaTemp(o.alt)+(oat-isaTemp(ap.pa));
     o.tas=o.tasIn||cruiseTas(o.alt,cruiseOat,F.pwr); o.tasSrc=o.tasIn?"manuell":"AFM 5.3.11";
     if(!o.tas){ o.note="TAS aus AFM nicht ermittelbar (Leistung 45–92 %) – TAS manuell eingeben"; return o; }
     o.remNm=Math.max(0,o.dist-cl.nm); if(o.dist<cl.nm) r.warn.push(`${tag}: Strecke ${f0(o.dist)} NM kürzer als der Steigflug (${f0(cl.nm)} NM).`);

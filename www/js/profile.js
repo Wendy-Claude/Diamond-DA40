@@ -34,7 +34,7 @@ function profileLayout(M,W,minW){
 const fmtAlt=a=>a>=3000&&a%100===0&&a>=5000?"FL"+String(Math.round(a/100)).padStart(3,"0"):Math.round(a)+" ft";
 
 function profileSvg(r){
-  const M=profileModel(r); if(!M) return '<div class="note">Vertikalprofil: Strecke und Reiseflughöhe für Trip eingeben.</div>';
+  const M=profileModel(r); if(!M) return '<div class="note">Vertikalprofil erscheint, sobald der Trip berechnet ist – '+esc((r.fuel&&r.fuel.tripLeg&&r.fuel.tripLeg.note)||"Eingaben fehlen")+'.</div>';
   const W=720, L=46, PW=W-L-8, top=14, H=150, band=64, Ht=top+H+band+6;
   const X=profileLayout(M,PW,70).map(o=>({x0:L+o.x0,x1:L+o.x1}));
   const Y=a=>top+H-(a/M.top)*H;
